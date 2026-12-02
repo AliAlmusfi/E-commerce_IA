@@ -1,0 +1,20 @@
+Logging Units:                                                                                                                      |
+    Django Replica -> View(Controller) -> Serializer(Validation) -> Service(Processing) -> Serializer(Serializing)                  |
+                                                                 -> Model(db)                                                       |
+                                                                 -> Flask App(Inventory Service)                                    |
+                                                                 -> Celery Worker(Push Message to RabbitMQ)                         |
+                                                                                                                                    |
+                                                                                                                                    |
+    Flask App -> Routing(gRPC Servicer) -> Controller(Process) -> Response(Message)                                                 |
+                                        -> Model(db)                                                                                |
+                                                                                                                                    |
+                                                                                                                                    |
+    Celery Worker -> Task(Process) -> Retry -> Task -> etc...                                                                       |
+                                                                                                                                    |
+                                                                                                                                    |
+    Websocket App -> Consumer -> Service(Process) -> Response                                                                       |
+                              -> Model(db)                                                                                          |
+                                                                                                                                    |
+-------------------------------------------------------------------------------------------------------------------------------------
+
+

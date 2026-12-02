@@ -35,6 +35,9 @@ from .tasks import send_order_email
 
 MODULE = "order"
 
+from tools.logging.helpers import Logger
+import time
+
 
 class IsOwnerOrStaff(permissions.BasePermission):
     """Object-level: only the owner of the order (or staff) may see/modify it."""
@@ -124,14 +127,14 @@ class OrderViewSet(viewsets.ModelViewSet):
             context['user_map'] = get_users_map(user_ids)
 
 
-            # 2. Fetch Product Map (ONE query)
-            # Extract all unique product IDs from all items in all orders on this page
-            product_ids = set()
-            for order in orders:
-                for item in order.items.all():
-                    product_ids.add(item.product_id)
-            
-            context['product_map'] = get_products_map(list(product_ids))
+        # 2. Fetch Product Map (ONE query)
+        # Extract all unique product IDs from all items in all orders on this page
+        product_ids = set()
+        for order in orders:
+            for item in order.items.all():
+                product_ids.add(item.product_id)
+        
+        context['product_map'] = get_products_map(list(product_ids))
 
         return context
 
@@ -143,11 +146,22 @@ class OrderViewSet(viewsets.ModelViewSet):
         tags=["Order"],
     )
     def create(self, request, *args, **kwargs):
+        logger = Logger(__name__, {
+            # "correlation_id": request.correlation_id, I'm injecting it using filters
+            "user_id": request.user.id,
+            "request_body": request.data
+        }, request.start_time)
+        
+        logger.infoLog("Controller:Order:create")
+
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-
+        
+        logger.infoLog("Validation:Order:create")
+        
         try:
             order = process_order_logic(user_id = request.user.id ,user_email=request.user.email , items_data=serializer.validated_data["items"])
+            logger.infoLog("Service:Order:process_order_logic")
 
         except BusinessRuleViolation as exc:
             send_order_email.delay(
@@ -176,13 +190,17 @@ class OrderViewSet(viewsets.ModelViewSet):
             )
             .get(id=order.id)
         )
+        
+        logger.set_time_checkpoint()
         out = OrderSerializer(order, context={
             **self.get_serializer_context(),
             'user_map': {request.user.id: request.user},
         })
-        print("//////////////////////////////////////////////////////////////////////")
-        print(out.data.get("id"))
-        print("//////////////////////////////////////////////////////////////////////")
+        logger.infoLog("Serializing:OrderSerializer")
+
+        # print("//////////////////////////////////////////////////////////////////////")
+        # print(out.data.get("id"))
+        # print("//////////////////////////////////////////////////////////////////////")
         return Response(out.data, status=status.HTTP_201_CREATED)
 
     # ─── update / partial_update — DISABLED ────────────────────

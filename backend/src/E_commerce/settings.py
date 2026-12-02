@@ -87,6 +87,8 @@ INSTALLED_APPS = [
 ]
 
 MIDDLEWARE = [
+    'tools.logging.middleware.requestStartTimeMeasurementMiddleware', #own
+    'tools.logging.middleware.CorrelationIdMiddleware', #own
     'corsheaders.middleware.CorsMiddleware',
     'django.middleware.security.SecurityMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
@@ -334,19 +336,46 @@ CELERY_TASK_QUEUES = {
 CELERY_TASK_DEFAULT_QUEUE = 'default'
 
 
+SQL_DEBUG = os.getenv("DJANGO_SQL_DEBUG", "0") == "1"
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
+    "filters":{
+        "correlation_id": {
+            "()": "tools.logging.filters.CorrelationIdFilter"
+        }
+    },
     "formatters": {
-        "sql": {"format": "%(asctime)s %(message)s"},
+        "json": {
+            '()': 'pythonjsonlogger.jsonlogger.JsonFormatter',
+            # These rename fields to Loki-friendly names
+            "rename_fields": {"asctime": "timestamp", "levelname": "level"},
+            "datefmt": "%Y-%m-%dT%H:%M:%S%z",
+        },
+        "sql": {
+             "format": "%(asctime)s [%(levelname)s] cid=%(correlation_id)s %(name)s: %(message)s",
+        },
     },
     "handlers": {
-        "console": {"class": "logging.StreamHandler", "formatter": "sql"},
+        "console":{
+            "class": "logging.StreamHandler",
+            "formatter": "json",
+            "filters": ['correlation_id']
+        },
+        "console_sql": {
+            "class": "logging.StreamHandler",
+            "formatter": "sql",
+            "filters": ['correlation_id']
+        }
+    },
+    "root": {
+        "handlers": ["console"],
+        "level": "INFO",
     },
     "loggers": {
         "django.db.backends": {
-            "handlers": ["console"],
-            "level": "DEBUG",
+            "handlers": ["console_sql"],
+            "level": "DEBUG" if SQL_DEBUG else "WARNING",
             "propagate": False,
         },
     },
