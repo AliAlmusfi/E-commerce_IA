@@ -142,7 +142,7 @@ DATABASES = {
         "CONN_HEALTH_CHECKS": True,  # Verify connection before reuse
     },
     "replica": {
-        'ENGINE': os.getenv('REPLICA_DATABASE_ENGINE' , 'django.db.backends.mysql'), 
+        'ENGINE': os.getenv('REPLICA_DATABASE_ENGINE' , 'django_prometheus.db.backends.mysql'), 
         'NAME': os.getenv('REPLICA_DATABASE_NAME' , Path(__file__).resolve().parent.name),
         'USER': os.getenv('REPLICA_DATABASE_USER' , 'root'),
         'PASSWORD': os.getenv('REPLICA_DATABASE_PASSWORD' , ''),
