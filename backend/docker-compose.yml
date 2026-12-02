@@ -124,6 +124,7 @@ services:
       - ./src/.env
     environment:
       - RUN_MIGRATIONS=0
+      - DJANGO_SQL_DEBUG=1
       - DJANGO_DEBUG=0
       - DATABASE_HOST=django-db
       - DATABASE_NAME=django_db
@@ -302,6 +303,61 @@ services:
       - app-network
 
 
+  # monitoring and observability
+  loki:
+    image: grafana/loki:3.6.7          # latest stable as of 2026
+    container_name: loki
+    command: -config.file=/etc/loki/local-config.yaml
+    ports:
+      - "3100:3100"
+    volumes:
+      - ./monitoring/loki/loki-config.yaml:/etc/loki/local-config.yaml:ro
+      - loki_data:/loki
+    networks:
+      - app-network
+    healthcheck:
+      test: ["CMD", "/usr/bin/loki", "-health"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
+  promtail:
+    image: grafana/promtail:3.4.2       # version compatible with Loki 3.6.x
+    container_name: promtail
+    command: -config.file=/etc/promtail/config.yaml
+    volumes:
+      # ---- Windows 11 Docker Desktop volume mounts ----
+      # WSL2 backend (default): use the unix socket
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      # Hyper-V backend: uncomment the next line instead of the one above
+      # - //./pipe/docker_engine://./pipe/docker_engine
+      - ./monitoring/promtail/promtail-config.yaml:/etc/promtail/config.yaml:ro
+      - promtail_positions:/tmp
+    depends_on:
+      loki:
+        condition: service_healthy
+    networks:
+      - app-network
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:12.4.1
+    container_name: grafana
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_USER=grafana_user
+      - GF_SECURITY_ADMIN_PASSWORD=grafana_password
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+    depends_on:
+      - loki
+    networks:
+      - app-network
+    restart: unless-stopped
+
 
 volumes:
   django_db_data:
@@ -309,6 +365,9 @@ volumes:
   flask_db_data:
   redis_data:
   rabbitmq_data:
+  loki_data:
+  promtail_positions:
+  grafana_data:
 
 networks:
   app-network:

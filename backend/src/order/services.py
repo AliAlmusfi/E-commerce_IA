@@ -134,7 +134,7 @@ def process_order_logic(user_id:int , user_email: str, items_data: list[dict]) -
 #         if current is None:
 #             raise BusinessRuleViolation( f"Product {pid} is no longer available.")
 #         if current < item["quantity"]:
-#             #TODO get the title
+#             # get the title
 #             title = getattr(get_products_map([pid]), 'title', pid)
 #             raise BusinessRuleViolation(f"Product '{title}' has only {current} in stock.")
 #     raise BusinessRuleViolation("Could not reserve stock. Please try again.")
@@ -150,9 +150,15 @@ def _release_reserved(client, items_data , user_id:int):
         try:
             result = client.update_product_quantity(pid, amount=qty , user_id=user_id)
             if not result["success"]:
-                log.error("Failed to release stock: product=%s qty=%s", pid, qty)
+                log.error("Failed to release stock", extra={
+                        "product_id":pid, "quantity":qty
+                    }
+                )
         except Exception as e:
-            log.error("Exception releasing stock: product=%s qty=%s err=%s", pid, qty, e)
+            log.error("Exception releasing stock", extra={
+                    "product_id":pid, "quantity":qty
+                }
+            )
 
 
 

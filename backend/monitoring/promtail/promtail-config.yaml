@@ -1,0 +1,39 @@
+server:
+  http_listen_port: 9080
+  grpc_listen_port: 0
+
+positions:
+  filename: /tmp/positions.yaml
+
+clients:
+  - url: http://loki:3100/loki/api/v1/push
+
+scrape_configs:
+  - job_name: docker
+    docker_sd_configs:
+      # WSL2 backend (default on Windows 11)
+      - host: unix:///var/run/docker.sock
+        refresh_interval: 5s
+      # Hyper-V backend: comment the above and uncomment below
+      # - host: npipe:////./pipe/docker_engine
+      #   refresh_interval: 5s
+    relabel_configs:
+      # Use the container name as the primary label in Loki
+      - source_labels: ["__meta_docker_container_name"]
+        regex: "/(.*)"
+        target_label: "container"
+      # Also keep the Docker Compose service name as a separate label
+      - source_labels: ["__meta_docker_container_label_com_docker_compose_service"]
+        target_label: "service"
+    pipeline_stages:
+      # Parse the JSON logs emitted by Django / Flask / Celery
+      - json:
+          expressions:
+            correlation_id: correlation_id
+            level: level
+            message: message
+            timestamp: timestamp
+      # Promote these fields to Loki labels so you can query them directly
+      - labels:
+          correlation_id:
+          level:
