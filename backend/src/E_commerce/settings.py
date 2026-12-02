@@ -79,6 +79,7 @@ INSTALLED_APPS = [
     'drf_spectacular',
     'dotenv',
     'corsheaders',
+    'django_prometheus',
 
     'product',
     'user',
@@ -87,6 +88,7 @@ INSTALLED_APPS = [
 ]
 
 MIDDLEWARE = [
+    'django_prometheus.middleware.PrometheusBeforeMiddleware',
     'tools.logging.middleware.requestStartTimeMeasurementMiddleware', #own
     'tools.logging.middleware.CorrelationIdMiddleware', #own
     'corsheaders.middleware.CorsMiddleware',
@@ -99,6 +101,7 @@ MIDDLEWARE = [
     'tools.db.middleware.ReadYourWritesMiddleware', # own
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
+    'django_prometheus.middleware.PrometheusAfterMiddleware',
 ]
 
 ROOT_URLCONF = 'e_commerce.urls'
@@ -128,7 +131,7 @@ load_dotenv(BASE_DIR / '.env')
 
 DATABASES = {
     'default': {
-        'ENGINE': os.getenv('DATABASE_ENGINE' , 'django.db.backends.mysql'), 
+        'ENGINE': os.getenv('DATABASE_ENGINE' , 'django_prometheus.db.backends.mysql'), 
         'NAME': os.getenv('DATABASE_NAME' , Path(__file__).resolve().parent.name),
         'USER': os.getenv('DATABASE_USER' , 'root'),
         'PASSWORD': os.getenv('DATABASE_PASSWORD' , ''),
@@ -141,7 +144,7 @@ DATABASES = {
         "CONN_HEALTH_CHECKS": True,  # Verify connection before reuse
     },
     "replica": {
-        'ENGINE': os.getenv('REPLICA_DATABASE_ENGINE' , 'django.db.backends.mysql'), 
+        'ENGINE': os.getenv('REPLICA_DATABASE_ENGINE' , 'django_prometheus.db.backends.mysql'), 
         'NAME': os.getenv('REPLICA_DATABASE_NAME' , Path(__file__).resolve().parent.name),
         'USER': os.getenv('REPLICA_DATABASE_USER' , 'root'),
         'PASSWORD': os.getenv('REPLICA_DATABASE_PASSWORD' , ''),
@@ -160,7 +163,7 @@ DATABASE_ROUTERS = ["tools.db.db_router.PrimaryReplicaRouter"]
 
 CACHES = {
     "default": {
-        "BACKEND": "django_redis.cache.RedisCache",
+        "BACKEND": "django_prometheus.cache.backends.redis.RedisCache",
         "LOCATION": os.environ.get("REDIS_URL", "redis://127.0.0.1:6379/1"), # Use DB 1 for caching
         "OPTIONS": {
             "CLIENT_CLASS": "django_redis.client.DefaultClient",
