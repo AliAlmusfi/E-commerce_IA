@@ -349,6 +349,13 @@ services:
     environment:
       - GF_SECURITY_ADMIN_USER=grafana_user
       - GF_SECURITY_ADMIN_PASSWORD=grafana_password
+      # --- SMTP Configuration ---
+      - GF_SMTP_ENABLED=true
+      - GF_SMTP_HOST=smtp.gmail.com:587
+      - GF_SMTP_USER=alialmsfi09@gmail.com
+      - GF_SMTP_PASSWORD=blja anzo lgfu rynv
+      - GF_SMTP_FROM_ADDRESS=alialmsfi09@gmail.com
+      - GF_SMTP_FROM_NAME=E-Commerce IA Grafana Alerts
     volumes:
       - grafana_data:/var/lib/grafana
       - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
@@ -357,6 +364,17 @@ services:
     networks:
       - app-network
     restart: unless-stopped
+
+  celery-exporter:
+    image: danihodovic/celery-exporter
+    command: --broker-url=amqp://guest:guest@rabbitmq:5672//
+    ports:
+      - "9808:9808"
+    networks:
+      - app-network
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
 
 
 volumes:
