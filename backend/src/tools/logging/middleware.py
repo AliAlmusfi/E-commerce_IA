@@ -20,6 +20,7 @@ class CorrelationIdMiddleware:
 
 import time
 import logging
+import json
 
 logger = logging.getLogger(__name__)
 
@@ -32,11 +33,25 @@ class requestStartTimeMeasurementMiddleware:
         set_request_start_time(request.start_time)
         
         response = self.get_response(request)
+        
+        response_body = None
+        
+        # 1. Only try to parse if the Content-Type is JSON
+        content_type = response.get('Content-Type', '')
+
+        if 'application/json' in content_type:
+            try:
+                response_body = json.loads(response.content.decode('utf-8'))
+            except json.JSONDecodeError:
+                response_body = "Failed to decode JSON"
+        elif 'text/plain' in content_type:
+            # Handle Prometheus metrics or other plain text
+            response_body = None
 
         duration = time.perf_counter() - request.start_time
         # we can use it for logs later
         logger.info("Request Ended", extra={
-            "response_body": response.data,
+            "response_body": response_body,
             "time": duration
         })
 

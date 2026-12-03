@@ -38,6 +38,8 @@ DEBUG = True
 ALLOWED_HOSTS = [
     'localhost',
     '127.0.0.1',
+    'django-app',
+    'django-app:8000', 
 ]
 CORS_ALLOWED_ORIGINS = [
     "http://localhost:3000", # REACT + VITE
