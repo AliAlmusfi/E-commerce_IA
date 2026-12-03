@@ -36,7 +36,7 @@ from .tasks import send_order_email
 MODULE = "order"
 
 from tools.logging.helpers import Logger
-import time
+from tools.logging.context import get_correlation_id
 
 
 class IsOwnerOrStaff(permissions.BasePermission):
@@ -127,14 +127,14 @@ class OrderViewSet(viewsets.ModelViewSet):
             context['user_map'] = get_users_map(user_ids)
 
 
-        # 2. Fetch Product Map (ONE query)
-        # Extract all unique product IDs from all items in all orders on this page
-        product_ids = set()
-        for order in orders:
-            for item in order.items.all():
-                product_ids.add(item.product_id)
-        
-        context['product_map'] = get_products_map(list(product_ids))
+            # 2. Fetch Product Map (ONE query)
+            # Extract all unique product IDs from all items in all orders on this page
+            product_ids = set()
+            for order in orders:
+                for item in order.items.all():
+                    product_ids.add(item.product_id)
+            
+            context['product_map'] = get_products_map(list(product_ids))
 
         return context
 
@@ -147,7 +147,6 @@ class OrderViewSet(viewsets.ModelViewSet):
     )
     def create(self, request, *args, **kwargs):
         logger = Logger(__name__, {
-            # "correlation_id": request.correlation_id, I'm injecting it using filters
             "user_id": request.user.id,
             "request_body": request.data
         }, request.start_time)
@@ -164,20 +163,26 @@ class OrderViewSet(viewsets.ModelViewSet):
             logger.infoLog("Service:Order:process_order_logic")
 
         except BusinessRuleViolation as exc:
-            send_order_email.delay(
-                user_email=request.user.email,
-                order_ref='—',
-                event='failed',
-                error_message=str(exc),
+            send_order_email.apply_async(
+                kwargs = {
+                    "user_email": request.user.email,
+                    "order_ref": '—',
+                    "event": 'failed',
+                    "error_message": str(exc),
+                },
+                headers={"x-correlation-id": get_correlation_id()}
             )
             return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
 
         except InventoryServiceError as exc:
-            send_order_email.delay(
-                user_email=request.user.email,
-                order_ref='—',
-                event='failed',
-                error_message="Inventory service unavailable. Please try again.",
+            send_order_email.apply_async(
+                kwargs={
+                    "user_email": request.user.email,
+                    "order_ref": '—',
+                    "event": 'failed',
+                    "error_message": "Inventory service unavailable. Please try again.",
+                },
+                headers={"x-correlation-id": get_correlation_id()}
             )
             return Response(
                 {"detail": "Inventory service unavailable. Try again shortly."},
@@ -192,9 +197,14 @@ class OrderViewSet(viewsets.ModelViewSet):
         )
         
         logger.set_time_checkpoint()
+
+        product_ids = [item.product_id for item in order.items.all()]
+        product_map = get_products_map(product_ids)
+
         out = OrderSerializer(order, context={
             **self.get_serializer_context(),
             'user_map': {request.user.id: request.user},
+            'product_map': product_map,
         })
         logger.infoLog("Serializing:OrderSerializer")
 
@@ -221,7 +231,6 @@ class OrderViewSet(viewsets.ModelViewSet):
 
     # ─── destroy — cancel, don't delete ────────────────────────
     @extend_schema(exclude=True)
-
     def destroy(self, request, *args, **kwargs):
 
         return Response(
@@ -237,23 +246,44 @@ class OrderViewSet(viewsets.ModelViewSet):
     )
     @action(detail=True, methods=["patch"], url_path="status")
     def update_status(self, request, pk=None):
+        logger = Logger(__name__, {
+            "user_id": request.user.id,
+            "request_body": request.data
+        }, request.start_time)
+
+        logger.infoLog("Controller:Order:update_status")
+        
         order = self.get_object()
 
 
 
         serializer = self.get_serializer(order, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
+
+        logger.infoLog("Validation:Order:update_status")
+
         # try:
         updated_status = update_order_status(user = request.user ,order = order , new_status=serializer.validated_data['status'] )
+        logger.infoLog("Service:Order:update_order_status")
         # except PermissionDenied as e:
         #     return Response({"detail": str(e)}, status=status.HTTP_403_FORBIDDEN)
         # except ValidationError as e:
         #     return Response(e.message_dict, status=status.HTTP_400_BAD_REQUEST)
         # # serializer.save()
-        return Response(OrderSerializer(updated_status, context=self.get_serializer_context()).data)
+        out = OrderSerializer(updated_status, context=self.get_serializer_context())
+        logger.infoLog("Serializing:OrderSerializer")
+        
+        return Response(out.data)
 
     @etag(get_order_etag)
     def list(self, request, *args, **kwargs):
+        logger = Logger(__name__, {
+            "user_id": request.user.id,
+            "request_body": request.data
+        }, request.start_time)
+
+        logger.infoLog("Controller:Order:list")
+
         endpoint = self.action
         cache_timeout_minutes = 10
         
@@ -266,6 +296,7 @@ class OrderViewSet(viewsets.ModelViewSet):
         )
         cached_response = get_cached_response(cache_key)
         if cached_response is not None:
+            logger.infoLog("CachedResponse:Order:list")
             return cached_response
         
         queryset = self.filter_queryset(self.get_queryset())
@@ -279,6 +310,7 @@ class OrderViewSet(viewsets.ModelViewSet):
                 data= response.data,
                 timeout= 60 * cache_timeout_minutes
             )
+            logger.infoLog("Serializing:OrderListSerializer")
             return response
 
         serializer = self.get_serializer(queryset, many=True)
@@ -287,10 +319,18 @@ class OrderViewSet(viewsets.ModelViewSet):
             data= serializer.data,
             timeout= 60 * cache_timeout_minutes
         )
+        logger.infoLog("Serializing:OrderListSerializer")
         return Response(serializer.data)
 
     @etag(get_order_etag)
     def retrieve(self, request, pk, *args, **kwargs):
+        logger = Logger(__name__, {
+            "user_id": request.user.id,
+            "request_body": request.data
+        }, request.start_time)
+
+        logger.infoLog("Controller:Order:retrieve")
+
         endpoint = self.action
         cache_timeout_minutes = 10
         
@@ -303,6 +343,7 @@ class OrderViewSet(viewsets.ModelViewSet):
         )
         cached_response = get_cached_response(cache_key)
         if cached_response is not None:
+            logger.infoLog("CachedResponse:Order:list")
             return cached_response
         
         instance = self.get_object()
@@ -312,6 +353,7 @@ class OrderViewSet(viewsets.ModelViewSet):
             data= serializer.data,
             timeout= 60 * cache_timeout_minutes
         )
+        logger.infoLog("Serializing:OrderSerializer")
         return Response(serializer.data)
  
     # ─── Admin ────────────────────────────────────────────────

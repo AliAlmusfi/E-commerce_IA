@@ -29,6 +29,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
 
 from requests_log.services import RequestBuilder
 from products.grpc_exceptions import exception
+from logs import Logger
 
 GRPC_PORT = "50051"
 
@@ -57,12 +58,17 @@ def do_finally(request_builder:RequestBuilder, request_start_time:float, context
         RequestBuilder.create_request_log(request_log)
         request_builder.reset()
     except Exception as e:
-        print(f"app.do_finally:\n⚠️ Failed to save request log: {e}") 
+        pass
+        # print(f"app.do_finally:\n⚠️ Failed to save request log: {e}") 
         # exception(e, context, request_builder)
     finally:
         db_session.remove()
 class InventoryServiceServicer(inventory_pb2_grpc.InventoryServiceServicer):
     def GetProductStockById(self, request, context):
+        logger = Logger(__name__, {
+            "request_body": MessageToDict(request, preserving_proto_field_name=True),
+        })
+        
         request_builder = None
         try:
             rpc_service = RPCServiceEnum.GET_PRODUCT_Stock_BY_Id
@@ -80,11 +86,19 @@ class InventoryServiceServicer(inventory_pb2_grpc.InventoryServiceServicer):
             request_builder.set_user_id(request.user_id)
             
             data:dict = get_product_stock_by_id(request=request, context=context, request_builder=request_builder) #controller method that gets the product data dict
-            return inventory_pb2.GetProductStockByIdResponse(**data)
+            response = inventory_pb2.GetProductStockByIdResponse(**data)
+            logger.infoLog("Inventory Request Ended", {
+                "response_body": MessageToDict(response, preserving_proto_field_name=True)
+            })
+            return response
         finally:
             do_finally(request_builder, request_start_time, context)
 
     def ReserveProduct(self, request, context):
+        logger = Logger(__name__, {
+            "request_body": MessageToDict(request, preserving_proto_field_name=True),
+        })
+        
         request_builder = None
         try:
             rpc_service = RPCServiceEnum.RESERVE_PRODUCT
@@ -99,11 +113,19 @@ class InventoryServiceServicer(inventory_pb2_grpc.InventoryServiceServicer):
             Validator.validate(rpc_service, request, context, request_builder)
             request_builder.set_user_id(request.user_id)
             data:dict = reserve_product(request=request, context=context, request_builder=request_builder) #controller method that do reservation and gets the data dict
-            return inventory_pb2.ReserveProductResponse(**data)
+            response = inventory_pb2.ReserveProductResponse(**data)
+            logger.infoLog("Inventory Request Ended", {
+                "response_body": MessageToDict(response, preserving_proto_field_name=True)
+            })
+            return response
         finally:
             do_finally(request_builder, request_start_time, context)
 
     def ReserveOrder(self, request, context):
+        logger = Logger(__name__, {
+            "request_body": MessageToDict(request, preserving_proto_field_name=True),
+        })
+        
         request_builder = None
         try:
             rpc_service = RPCServiceEnum.RESERVE_ORDER
@@ -118,11 +140,19 @@ class InventoryServiceServicer(inventory_pb2_grpc.InventoryServiceServicer):
             Validator.validate(rpc_service, request, context, request_builder)
             request_builder.set_user_id(request.user_id)
             data:dict = reserve_order(request=request, context=context, request_builder=request_builder)
-            return inventory_pb2.ReserveOrderResponse(**data)
+            response = inventory_pb2.ReserveOrderResponse(**data)
+            logger.infoLog("Inventory Request Ended", {
+                "response_body": MessageToDict(response, preserving_proto_field_name=True)
+            })
+            return response
         finally:
             do_finally(request_builder, request_start_time, context)
 
     def UpdateProductQuantity(self, request, context):
+        logger = Logger(__name__, {
+            "request_body": MessageToDict(request, preserving_proto_field_name=True),
+        })
+        
         request_builder = None
         try:
             rpc_service = RPCServiceEnum.UPDATE_PRODUCT_QUANTITY
@@ -137,11 +167,19 @@ class InventoryServiceServicer(inventory_pb2_grpc.InventoryServiceServicer):
             Validator.validate(rpc_service, request, context, request_builder)
             request_builder.set_user_id(request.user_id)
             data:dict = update_product_quantity(request=request, context=context, request_builder=request_builder)
-            return inventory_pb2.UpdateProductQuantityResponse(**data)
+            response = inventory_pb2.UpdateProductQuantityResponse(**data)
+            logger.infoLog("Inventory Request Ended", {
+                "response_body": MessageToDict(response, preserving_proto_field_name=True)
+            })
+            return response
         finally:
             do_finally(request_builder, request_start_time, context)
 
     def CreateProductStorage(self, request, context):
+        logger = Logger(__name__, {
+            "request_body": MessageToDict(request, preserving_proto_field_name=True),
+        })
+
         request_builder = None
         try:
             rpc_service = RPCServiceEnum.Create_Product_Storage
@@ -156,7 +194,11 @@ class InventoryServiceServicer(inventory_pb2_grpc.InventoryServiceServicer):
             Validator.validate(rpc_service, request, context, request_builder)
             request_builder.set_user_id(request.user_id)
             data:dict = create_product_storage(request=request, context=context, request_builder=request_builder)
-            return inventory_pb2.CreateProductStorageResponse(**data)
+            response = inventory_pb2.CreateProductStorageResponse(**data)
+            logger.infoLog("Inventory Request Ended", {
+                "response_body": MessageToDict(response, preserving_proto_field_name=True)
+            })
+            return response
         finally:
             do_finally(request_builder, request_start_time, context)
 
@@ -164,7 +206,13 @@ class InventoryServiceServicer(inventory_pb2_grpc.InventoryServiceServicer):
 
 
 def start_grpc_server():
-    server = grpc.server(futures.ThreadPoolExecutor(max_workers=10))
+    from logs import init_logging
+    init_logging()
+    from interceptors import CorrelationInterceptor
+    server = grpc.server(
+        futures.ThreadPoolExecutor(max_workers=10),
+        interceptors=[CorrelationInterceptor(),]
+    )
     inventory_pb2_grpc.add_InventoryServiceServicer_to_server(InventoryServiceServicer(), server)
     
     # Listen on a dedicated port for HTTP/2 gRPC traffic

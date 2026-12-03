@@ -12,7 +12,7 @@ class Logger:
 
     def set_extra_dict(self, dict:dict):
         self.extra_dict = dict
-    
+
     def infoLog(self, title:str, extra_dict:dict={}):
         current_time = time.perf_counter()
         
@@ -27,6 +27,52 @@ class Logger:
             extra = log_extra
         )
         self.set_time_checkpoint(current_time)
+
+    def exceptionLog(self, title:str, extra_dict:dict={}):
+        current_time = time.perf_counter()
+                
+        log_extra = {
+            **self.extra_dict,
+            **extra_dict,
+            "time": current_time - self.saved_time
+        }
+        
+        self.logger.exception(
+            msg = title,
+            extra = log_extra
+        )
+        self.set_time_checkpoint(current_time)        
+    
+    def errorLog(self, title:str, extra_dict:dict={}):
+            current_time = time.perf_counter()
+                    
+            log_extra = {
+                **self.extra_dict,
+                **extra_dict,
+                "time": current_time - self.saved_time
+            }
+            
+            self.logger.error(
+                msg = title,
+                extra = log_extra
+            )
+            self.set_time_checkpoint(current_time)
+    
+    def warningLog(self, title:str, extra_dict:dict={}):
+            current_time = time.perf_counter()
+                    
+            log_extra = {
+                **self.extra_dict,
+                **extra_dict,
+                "time": current_time - self.saved_time
+            }
+            
+            self.logger.warning(
+                msg = title,
+                extra = log_extra
+            )
+            self.set_time_checkpoint(current_time)
+    
 
 
 # -------------------------------------------------------------------

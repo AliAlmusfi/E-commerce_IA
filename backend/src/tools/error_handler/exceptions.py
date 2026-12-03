@@ -4,6 +4,7 @@ from django.core.exceptions import ValidationError
 from rest_framework.response import Response
 from rest_framework.views import exception_handler as drf_exception_handler
 from rest_framework import status
+from tools.logging.helpers import Logger
 
 class AppBaseException(Exception):
     """Base exception for all business logic errors."""
@@ -39,6 +40,10 @@ def custom_exception_handler(exc:Exception, context):
     This function intercepts EVERY exception in your views.
     You no longer need try/except blocks in your views!
     """
+
+    logger = Logger(__name__, {
+        "exception_class": exc.__class__.__name__
+    })
     
     # 1. Let DRF handle its own standard exceptions (e.g., 404, 401, Validation)
     response = drf_exception_handler(exc, context)
@@ -47,6 +52,7 @@ def custom_exception_handler(exc:Exception, context):
 
     # 2. Handle our custom Domain Exceptions
     if isinstance(exc, AppBaseException):
+        logger.exceptionLog("Exception Raised")
         return Response(
             {
                 "detail": exc.message,
@@ -58,6 +64,7 @@ def custom_exception_handler(exc:Exception, context):
 
     # 3. Handle gRPC Infrastructure Exceptions
     if isinstance(exc, InventoryUnavailableError):
+        logger.exceptionLog("Exception Raised")
         return Response(
             {
                 "detail": "Inventory service unavailable. Try again shortly.",
@@ -73,6 +80,7 @@ def custom_exception_handler(exc:Exception, context):
             if exc.code == grpc.StatusCode.RESOURCE_EXHAUSTED 
             else status.HTTP_503_SERVICE_UNAVAILABLE
         )
+        logger.exceptionLog("Exception Raised")
         return Response(
             {
                 "detail": "Inventory Client Error.",
@@ -82,6 +90,7 @@ def custom_exception_handler(exc:Exception, context):
             status=http_status,
         )
     if isinstance(exc, ValidationError):
+        logger.exceptionLog("Exception Raised")
         return Response(
             {
                 "detail": f"Validation Error: {str(exc)}"
@@ -89,6 +98,7 @@ def custom_exception_handler(exc:Exception, context):
             status=status.HTTP_400_BAD_REQUEST
         )
     if isinstance(exc, IntegrityError):
+        logger.exceptionLog("Exception Raised")
         return Response(
             {
                 "detail": f"Database constraint violation: {str(exc)}"
@@ -96,6 +106,7 @@ def custom_exception_handler(exc:Exception, context):
             status=status.HTTP_400_BAD_REQUEST,
         )
     # 4. Fallback for unknown exceptions (so you never return an HTML 500 page)
+    logger.exceptionLog("Exception Raised")
     return Response(
         {"detail": f"Exception({str(exc.__class__) or "no-class"}): {str(exc)}"},
         status=status.HTTP_409_CONFLICT

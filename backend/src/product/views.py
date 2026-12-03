@@ -23,6 +23,7 @@ from .filters import ProductFilter , ProductSearchFilter
 from .services import create_product, patch_product, get_stock, get_product_etag, update_stock as update_stk
 
 from tools.caching import do_cache, get_cache_key, get_cached_response
+from tools.logging.helpers import Logger
 
 # Create your views here.
 MODULE = "product"
@@ -91,15 +92,25 @@ class ProductViewSet(viewsets.ModelViewSet):
         }           
     )
     def create(self, request, *args, **kwargs):
+        logger = Logger(__name__, {
+            "user_id": request.user.id,
+            "request_body": request.data
+        }, request.start_time)        
+
+        logger.infoLog("Controller:Product:create")
+        
         # try:
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+        logger.infoLog("Validation:Product:create")
         # try:
         product = create_product(request.user.id, serializer.validated_data)
+        logger.infoLog("Service:Product:create_product")
         # except InventoryServiceError as e:
         #     return grpc_exception_response(e)
 
         product_data = self.get_serializer(instance=product)
+        logger.infoLog("Serializing:ProductSerializer")
         
         return Response(
             product_data.data,
@@ -137,21 +148,27 @@ class ProductViewSet(viewsets.ModelViewSet):
     )
     # @action(serializer_class = ProductUpdateSerializer)
     def partial_update(self, request, pk, *args, **kwargs):
-        # try:
+        logger = Logger(__name__, {
+            "user_id": request.user.id,
+            "request_body": request.data
+        }, request.start_time)
+        logger.infoLog("Controller:Product:partial_update")
+
+        
         serializer = ProductUpdateSerializer(data=request.data , partial = True)
         serializer.is_valid(raise_exception=True)
-        # try:
+        logger.infoLog("Validation:Product:partial_update")
+        
         product = patch_product(pk, request.user.id, serializer.validated_data)
-        # except InventoryServiceError as e:
-        #     return grpc_exception_response(e)
+        logger.infoLog("Service:Product:patch_product")
 
         product_data = self.get_serializer(product)
+        logger.infoLog("Serializing:ProductSerializer")
+        
         return Response(
             product_data.data,
             status=status.HTTP_202_ACCEPTED
         )
-        # except Exception as e:
-        #     return exception_response(e)
 
     @extend_schema(
         summary="Update Stock",
@@ -170,20 +187,25 @@ class ProductViewSet(viewsets.ModelViewSet):
     )
     @action(detail=True, methods=["PATCH"])
     def update_stock(self, request, pk, *args, **kwargs):
-        # try:
+        logger = Logger(__name__, {
+            "user_id": request.user.id,
+            "request_body": request.data
+        }, request.start_time)
+        logger.infoLog("Controller:Product:update_stock")
+
+        
         serializer = ProductStockSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-            # try:
+        logger.infoLog("Validation:Product:update_stock")
+           
         updated = update_stk(int(pk), request.user.id, serializer.validated_data['amount'])
-            # except InventoryServiceError as e:
-            #     return grpc_exception_response(e)
+        logger.infoLog("Service:Product:update_stock")
+        
 
         return Response(
-            {'success': updated}, # TODO: Error Unification
+            {'success': updated},
             status=status.HTTP_202_ACCEPTED
         )
-        # except Exception as e:
-        #     return exception_response(e)
     
     @extend_schema(
         summary="List",
@@ -193,6 +215,12 @@ class ProductViewSet(viewsets.ModelViewSet):
     )    
     @etag(get_product_etag)
     def list(self, request, *args, **kwargs):
+        logger = Logger(__name__, {
+            "user_id": request.user.id,
+            "request_body": request.data
+        }, request.start_time)
+        logger.infoLog("Controller:Product:list")
+
         endpoint = self.action
         cache_timeout_minutes = 30
         
@@ -204,6 +232,7 @@ class ProductViewSet(viewsets.ModelViewSet):
         )
         cached_response = get_cached_response(cache_key)
         if cached_response is not None:
+            logger.infoLog("CachedResponse:Product:list")
             return cached_response
 
         
@@ -215,17 +244,20 @@ class ProductViewSet(viewsets.ModelViewSet):
             response:Response = self.get_paginated_response(serializer.data)
             for product in serializer.data:
                 if not product['stock']: # don't cache
+                    logger.infoLog("Serializing:ProductSerializer")
                     return response
             do_cache(
                 cache_key= cache_key,
                 data= response.data,
                 timeout= 60 * cache_timeout_minutes
             )
+            logger.infoLog("Serializing:ProductSerializer")
             return response
 
         serializer = self.get_serializer(queryset, many=True)
         for product in serializer.data:
             if not product['stock']: # don't cache
+                logger.infoLog("Serializing:ProductSerializer")
                 return Response(serializer.data)
         
         do_cache(
@@ -233,6 +265,7 @@ class ProductViewSet(viewsets.ModelViewSet):
             data= serializer.data,
             timeout= 60 * cache_timeout_minutes
         )
+        logger.infoLog("Serializing:ProductSerializer")
         return Response(serializer.data)
 
     @extend_schema(
@@ -243,6 +276,12 @@ class ProductViewSet(viewsets.ModelViewSet):
     ) 
     @etag(get_product_etag)
     def retrieve(self, request, pk, *args, **kwargs):
+        logger = Logger(__name__, {
+            "user_id": request.user.id,
+            "request_body": request.data
+        }, request.start_time)
+        logger.infoLog("Controller:Product:retrieve")
+
         endpoint = self.action
         cache_timeout_minutes = 30
         
@@ -254,11 +293,13 @@ class ProductViewSet(viewsets.ModelViewSet):
         cached = get_cached_response(cache_key)
         if cached is not None:
             data = dict(cached.data)
+            logger.infoLog("CachedResponse:Product:retrieve")
             return Response(data)
         else:
             instance = self.get_object()
             data = dict(self.get_serializer(instance).data)
             if not data['stock']: # don't cache
+                logger.infoLog("Serializing:ProductSerializer")
                 return Response(data)
             do_cache(
                 cache_key=cache_key,
@@ -267,6 +308,7 @@ class ProductViewSet(viewsets.ModelViewSet):
             )
 
         # data["stock"] = get_stock(id=int(pk), user_id=int(request.user.id))
+        logger.infoLog("Serializing:ProductSerializer")
         return Response(data)
             
 
@@ -278,6 +320,11 @@ class ProductViewSet(viewsets.ModelViewSet):
         tags=["Product"],
     )
     def destroy(self, request, *args, **kwargs):
+        logger = Logger(__name__, {
+            "user_id": request.user.id,
+            "request_body": request.data
+        }, request.start_time)
+        logger.infoLog("Controller:Product:destroy")
         return super().destroy(request, *args, **kwargs)
 
 
@@ -316,7 +363,7 @@ class ProductViewSet(viewsets.ModelViewSet):
             },
         }         
     )
-    def update(self, request, *args, **kwargs):
+    def update(self, request, *args, **kwargs): # excluded
         return super().update(request, *args, **kwargs)
 
 
