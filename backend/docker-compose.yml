@@ -124,7 +124,7 @@ services:
       - ./src/.env
     environment:
       - RUN_MIGRATIONS=0
-      - DJANGO_SQL_DEBUG=1
+      - DJANGO_SQL_DEBUG=0
       - DJANGO_DEBUG=0
       - DATABASE_HOST=django-db
       - DATABASE_NAME=django_db

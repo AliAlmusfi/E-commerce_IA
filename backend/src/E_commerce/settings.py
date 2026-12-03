@@ -334,6 +334,7 @@ CELERY_TASK_QUEUES = {
 }
 
 CELERY_TASK_DEFAULT_QUEUE = 'default'
+CELERY_WORKER_HIJACK_ROOT_LOGGER = False
 
 
 SQL_DEBUG = os.getenv("DJANGO_SQL_DEBUG", "0") == "1"
@@ -376,6 +377,11 @@ LOGGING = {
         "django.db.backends": {
             "handlers": ["console_sql"],
             "level": "DEBUG" if SQL_DEBUG else "WARNING",
+            "propagate": False,
+        },
+        "celery": {
+            "handlers": ["console"],
+            "level": "INFO",
             "propagate": False,
         },
     },

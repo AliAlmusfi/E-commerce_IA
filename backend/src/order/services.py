@@ -12,6 +12,7 @@ from tools.db.db_router import WRITE_DB
 from tools.etag_tools import get_etag
 from tools.caching import explicit_invalidate_cache
 from .tasks import send_order_email
+from tools.logging.context import get_correlation_id
 
 
 
@@ -27,11 +28,14 @@ def initiate_order_processing(user_id: int, user_email: str, items_data: list[di
 
     transaction.on_commit(
     
-        lambda: process_order_async.delay(
-            order_id=order.id,
-            items_data=items_data,
-            user_id=user_id,
-            user_email=user_email
+        lambda: process_order_async.apply_async(
+            kwargs={
+                "order_id": order.id,
+                "items_data": items_data,
+                "user_id": user_id,
+                "user_email": user_email
+            },
+            headers={"x-correlation-id": get_correlation_id()}
         )
     )
 
@@ -111,10 +115,13 @@ def process_order_logic(user_id:int , user_email: str, items_data: list[dict]) -
             # send_order_email.delay(user_email=user_email, order_ref=str(order.id), event='confirmed')
 
             transaction.on_commit(
-                lambda: send_order_email.delay(
-                    user_email=user_email,
-                    order_ref=str(order.created_at),
-                    event='confirmed',
+                lambda: send_order_email.apply_async(
+                    kwargs={
+                        "user_email": user_email,
+                        "order_ref": str(order.created_at),
+                        "event": 'confirmed',
+                    },
+                    headers={"x-correlation-id": get_correlation_id()}
                 )
             )
             

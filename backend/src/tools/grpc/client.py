@@ -22,6 +22,8 @@ from ..error_handler.exceptions import (
     InventoryUnavailableError
 )
 
+from tools.logging.context import get_correlation_id
+
 
 # Codes that mean "try again later"
 _RETRYABLE = {
@@ -49,6 +51,12 @@ def _raise_for_rpc(e: grpc.RpcError, op: str) -> None:
     raise InventoryServerError(msg, code=code, details=e.details()) from e
 
 
+def get_metadata()->tuple:
+    corr_id = get_correlation_id()
+    # Create the metadata tuple
+    metadata = (("x-correlation-id", corr_id),)
+    return metadata
+
 class InventoryClient:
     def __init__(self, host: Optional[str] = None, timeout: float = 3.0):
         from django.conf import settings
@@ -68,6 +76,7 @@ class InventoryClient:
             with grpc.insecure_channel(self.host) as channel:
                 resp = self._stub(channel).GetProductStockById(
                     GetProductStockByIdRequest(user_id=user_id, product_id=product_id),
+                    metadata=get_metadata(),
                     timeout=self.timeout,
                 )
         except grpc.RpcError as e:
@@ -94,6 +103,7 @@ class InventoryClient:
                         quantity=quantity,
                         idempotency_key=idem_key
                     ),
+                    metadata=get_metadata(),
                     timeout=self.timeout,
                 )
         except grpc.RpcError as e:
@@ -132,7 +142,7 @@ class InventoryClient:
         try:
             with grpc.insecure_channel(self.host) as channel:
                 resp = self._stub(channel).ReserveOrder(
-                    request, timeout=self.timeout
+                    request, metadata=get_metadata(), timeout=self.timeout
                 )
         except grpc.RpcError as e:
             _raise_for_rpc(e, f"ReserveOrder")
@@ -164,6 +174,7 @@ class InventoryClient:
                         amount=amount,
                         idempotency_key=idem_key
                     ),
+                    metadata=get_metadata(),
                     timeout=self.timeout,
                 )
         except grpc.RpcError as e:
@@ -192,6 +203,7 @@ class InventoryClient:
                         stock=stock,
                         idempotency_key=idem_key
                     ),
+                    metadata=get_metadata(),
                     timeout=self.timeout,
                 )
         except grpc.RpcError as e:

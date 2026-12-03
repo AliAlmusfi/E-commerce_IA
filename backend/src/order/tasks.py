@@ -1,16 +1,22 @@
 from celery import shared_task
 from django.core.mail import send_mail
-import logging
+from tools.logging.helpers import Logger
 from .models import Order
 
 from tools.error_handler.exceptions import BusinessRuleViolation , InventoryServiceError
 
 from tools.db.db_router import WRITE_DB
-logger = logging.getLogger(__name__)
+
 
 @shared_task(bind=True , max_retries=3 , default_retry_delay=10)
 def send_order_email(self, user_email: str, order_ref: str, event: str, error_message: str = ''):
     from django.conf import settings
+    logger = Logger(__name__, {
+        "user_email": user_email,
+        "order_ref": order_ref,
+        "event": event,
+        "error_message": error_message
+    })
     try:
         if event == 'confirmed':
             subject = 'Order Confirmed'
@@ -20,13 +26,13 @@ def send_order_email(self, user_email: str, order_ref: str, event: str, error_me
             body    = f'Sorry, your order failed. Reason: {error_message}'
         else:
             raise ValueError(f"Unknown event type: {event!r}")
-        print("//////////////////////////////////////////////////////////////////////")
+        # print("//////////////////////////////////////////////////////////////////////")
         send_mail(subject, body, settings.DEFAULT_FROM_EMAIL, [user_email], fail_silently=False)
-        print(settings.DEFAULT_FROM_EMAIL)
-        print("//////////////////////////////////////////////////////////////////////")
-        logger.info("Email %r sent to %s (order %s)", event, user_email, order_ref)
+        # print(settings.DEFAULT_FROM_EMAIL)
+        # print("//////////////////////////////////////////////////////////////////////")
+        logger.infoLog("Celery-Worker:send_order_email")
     except Exception as exc:
-        logger.exception("Email send failed: %s", exc)
+        logger.exceptionLog("Celery-Worker:send_order_email{Email send failed}", {"exception":exc})
         raise self.retry(exc=exc)
 
 
